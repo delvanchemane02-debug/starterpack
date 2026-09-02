@@ -87,19 +87,28 @@ export async function fecharCiclo(cicloId, novoMes, decisoes) {
 
 export async function movimentosDoHistorico() {
   const [at, pg, st, rt] = await Promise.all([
-    supabase.from("atribuicoes").select("*, vendedores(nome), ciclos(mes)").order("data", { ascending: false }).limit(200),
-    supabase.from("pagamentos").select("*, vendedores(nome), ciclos(mes)").order("data", { ascending: false }).limit(200),
-    supabase.from("stock_entradas").select("*, ciclos(mes)").order("data", { ascending: false }).limit(100),
-    supabase.from("retiradas").select("*, socios(nome), ciclos(mes)").order("data", { ascending: false }).limit(100),
+    supabase.from("atribuicoes").select("*, vendedores(nome), ciclos(mes, estado)").order("data", { ascending: false }).limit(200),
+    supabase.from("pagamentos").select("*, vendedores(nome), ciclos(mes, estado)").order("data", { ascending: false }).limit(200),
+    supabase.from("stock_entradas").select("*, ciclos(mes, estado)").order("data", { ascending: false }).limit(100),
+    supabase.from("retiradas").select("*, socios(nome), ciclos(mes, estado)").order("data", { ascending: false }).limit(100),
   ]);
   for (const r of [at, pg, st, rt]) if (r.error) throw r.error;
 
   const movs = [
-    ...(at.data || []).map((m) => ({ tipo: "Atribuição", data: m.data, quem: m.vendedores?.nome, detalhe: `${m.cartoes} cartões`, ciclo: m.ciclos?.mes, id: "a" + m.id })),
-    ...(pg.data || []).map((m) => ({ tipo: "Pagamento", data: m.data, quem: m.vendedores?.nome, valor: m.valor, ciclo: m.ciclos?.mes, id: "p" + m.id })),
-    ...(st.data || []).map((m) => ({ tipo: "Stock", data: m.data, detalhe: `${m.cartoes} cartões`, valor: m.custo, ciclo: m.ciclos?.mes, id: "s" + m.id })),
-    ...(rt.data || []).map((m) => ({ tipo: m.tipo === "retirar" ? "Retirada" : "Reinvestimento", data: m.data, quem: m.socios?.nome, valor: m.valor, ciclo: m.ciclos?.mes, id: "r" + m.id })),
+    ...(at.data || []).map((m) => ({ tipo: "Atribuição", data: m.data, quem: m.vendedores?.nome, vendedorId: m.vendedor_id, cartoes: m.cartoes, detalhe: `${m.cartoes} cartões`, ciclo: m.ciclos?.mes, cicloActivo: m.ciclos?.estado === "activo", rawId: m.id, id: "a" + m.id })),
+    ...(pg.data || []).map((m) => ({ tipo: "Pagamento", data: m.data, quem: m.vendedores?.nome, vendedorId: m.vendedor_id, valor: m.valor, ciclo: m.ciclos?.mes, cicloActivo: m.ciclos?.estado === "activo", rawId: m.id, id: "p" + m.id })),
+    ...(st.data || []).map((m) => ({ tipo: "Stock", data: m.data, cartoes: m.cartoes, detalhe: `${m.cartoes} cartões`, valor: m.custo, ciclo: m.ciclos?.mes, cicloActivo: m.ciclos?.estado === "activo", rawId: m.id, id: "s" + m.id })),
+    ...(rt.data || []).map((m) => ({ tipo: m.tipo === "retirar" ? "Retirada" : "Reinvestimento", data: m.data, quem: m.socios?.nome, valor: m.valor, ciclo: m.ciclos?.mes, cicloActivo: false, id: "r" + m.id })),
   ];
   movs.sort((x, y) => (x.data < y.data ? 1 : -1));
   return movs;
+}
+
+const TABELA_POR_TIPO = { Pagamento: "pagamentos", Atribuição: "atribuicoes", Stock: "stock_entradas" };
+
+export async function apagarRegisto(tipo, rawId) {
+  const tabela = TABELA_POR_TIPO[tipo];
+  if (!tabela) throw new Error("Este tipo de registo não pode ser apagado");
+  const { error } = await supabase.from(tabela).delete().eq("id", rawId);
+  if (error) throw error;
 }

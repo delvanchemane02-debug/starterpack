@@ -78,7 +78,7 @@ export default function Home() {
             <Registar dados={dados} prefill={prefill} avisar={avisar} recarregar={recarregar} />
           )}
           {tab === "socios" && <Socios dados={dados} abrirFecho={() => setFecho(true)} />}
-          {tab === "historico" && <Historico dados={dados} />}
+          {tab === "historico" && <Historico dados={dados} avisar={avisar} recarregar={recarregar} />}
           <BottomNav tab={tab} setTab={(t) => { setPrefill(null); setTab(t); }} />
         </>
       )}
